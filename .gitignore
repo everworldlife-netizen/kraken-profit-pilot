@@ -1,0 +1,10 @@
+vendor/research/
+backend/.env
+backend/.venv/
+backend/__pycache__/
+backend/app.db
+frontend/node_modules/
+frontend/.next/
+frontend/out/
+*.pyc
+.DS_Store

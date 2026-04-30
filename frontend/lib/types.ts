@@ -1,0 +1,20 @@
+export type Ticker = { pair: string; bid: number; ask: number; last: number; spread_pct: number; source: string };
+export type Opportunity = { pair: string; score: number; action: string; size_multiplier: number; explanation: string };
+export type XSignal = { pair: string; state: string; score: number; reason: string; risk_alert: boolean };
+export type Snapshot = {
+  appName?: string;
+  mode?: "paper" | "live";
+  botStatus?: string;
+  krakenStatus?: string;
+  emergencyStop?: boolean;
+  tickers?: Ticker[];
+  opportunities?: Opportunity[];
+  signals?: XSignal[];
+  decision?: { action: string; reason: string };
+  session?: { mode: string; start_equity: number; current_equity: number; locked_floor?: number };
+  riskState?: Record<string, number>;
+  positions?: Record<string, { quantity: number; avg_entry: number }>;
+  orders?: Array<Record<string, unknown>>;
+  trades?: Array<Record<string, unknown>>;
+  learning?: { current: Record<string, unknown>; strategies: Array<Record<string, unknown>> };
+};
