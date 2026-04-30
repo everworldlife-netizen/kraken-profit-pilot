@@ -63,12 +63,43 @@ runtime.learning_engine = learning
 strategy = GridStrategy()
 
 
+def _base_currency_keys(base_currency: str) -> list[str]:
+    currency = base_currency.upper()
+    aliases = {
+        "USD": ["ZUSD", "USD"],
+        "EUR": ["ZEUR", "EUR"],
+        "GBP": ["ZGBP", "GBP"],
+        "CAD": ["ZCAD", "CAD"],
+    }
+    return aliases.get(currency, [currency])
+
+
+async def get_live_base_balance() -> tuple[float, str]:
+    try:
+        balances = await live_broker.fetch_balances()
+    except Exception as exc:
+        return 0.0, f"Live balance unavailable: {exc}"
+    total = 0.0
+    for key in _base_currency_keys(settings.base_currency):
+        try:
+            total += float(balances.get(key, 0) or 0)
+        except (TypeError, ValueError):
+            continue
+    return total, "Kraken base-currency balance"
+
+
 async def engine_loop() -> None:
     state["running"] = True
     while state["running"]:
         db = SessionLocal()
         try:
             prices, rows = {}, []
+            live_balance = settings.paper_starting_balance
+            live_balance_reason = "Paper starting balance"
+            if settings.live_enabled:
+                live_balance, live_balance_reason = await get_live_base_balance()
+                if session_manager.state.start_equity == settings.paper_starting_balance:
+                    session_manager.state.start_equity = live_balance
             signals_list = await x_provider.latest(settings.pair_list)
             if not signals_list and x_provider.provider_name != "mock":
                 signals_list = await MockXProvider().latest(settings.pair_list)
@@ -83,7 +114,7 @@ async def engine_loop() -> None:
                 regime = detect_regime(indicators, ticker["spread_pct"])
                 rows.append({"pair": pair, "ticker": ticker, "indicators": indicators, "regime": regime})
                 db.add(Tick(kind="tick", pair=pair, price=ticker["last"], payload=json.dumps({"ticker": ticker, "indicators": indicators, "regime": regime})))
-            equity = paper_broker.equity(prices) if not settings.live_enabled else settings.paper_starting_balance
+            equity = paper_broker.equity(prices) if not settings.live_enabled else live_balance
             session = session_manager.update(equity)
             chosen = strategy.choose(rows, signals, session.mode)
             best = chosen["best"]
@@ -93,8 +124,11 @@ async def engine_loop() -> None:
                 if risk_ok:
                     ticker = next(r["ticker"] for r in rows if r["pair"] == best["pair"])
                     broker = live_broker if settings.live_enabled else paper_broker
-                    notional = settings.paper_starting_balance * settings.max_single_order_pct / 100 * best["size_multiplier"]
+                    sizing_balance = live_balance if settings.live_enabled else settings.paper_starting_balance
+                    notional = sizing_balance * settings.max_single_order_pct / 100 * best["size_multiplier"]
                     try:
+                        if settings.live_enabled and notional < 5.0:
+                            raise ValueError(f"Live order blocked: calculated notional ${notional:.2f} is below the $5.00 safety floor from {live_balance_reason}.")
                         order = await broker.place_order(best["pair"], "buy", "limit", notional / ticker["ask"], ticker["ask"], best["explanation"])
                         decision = {"action": "buy", "reason": best["explanation"], "order": order}
                     except Exception as exc:
@@ -119,6 +153,7 @@ async def engine_loop() -> None:
                 "opportunities": chosen["opportunities"],
                 "decision": decision,
                 "session": session.__dict__,
+                "account": {"baseCurrency": settings.base_currency, "availableBalance": live_balance if settings.live_enabled else paper_broker.cash, "source": live_balance_reason},
                 "riskState": {"dailyLossPct": risk_manager.daily_loss_pct, "sessionLossPct": risk_manager.session_loss_pct, "totalExposurePct": risk_manager.total_exposure_pct},
                 "positions": paper_broker.positions,
                 "orders": paper_broker.orders[-20:],
