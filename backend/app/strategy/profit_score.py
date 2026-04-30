@@ -18,7 +18,11 @@ def calculate_profit_score(
     buy_low = ticker["last"] <= indicators["support"] * 1.003
     trend_bonus = 12 if regime["label"] in {"sideways", "uptrend"} else -12
     x_score = x_signal.get("score", 50)
-    social_bonus = 15 if x_score >= 70 else 6 if x_score >= 55 else -22
+    if x_signal.get("provider_mock", False):
+        # social_bonus zeroed — live X feed not connected
+        social_bonus = 0
+    else:
+        social_bonus = 15 if x_score >= 70 else 6 if x_score >= 55 else -22
     win_bonus = (recent_win_rate - 0.5) * 30
     perf_penalty = min(15, abs(pair_session_perf) * 10) if pair_session_perf < 0 else 0
     score = max(0, min(100, 45 + edge * 8 + (14 if buy_low else -4) + trend_bonus + social_bonus + win_bonus - perf_penalty))

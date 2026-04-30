@@ -16,6 +16,8 @@ class XSignal(BaseModel):
     score: float = Field(ge=0, le=100)
     reason: str
     risk_alert: bool = False
+    provider: str = "mock"
+    provider_mock: bool = True
 
 
 class OpportunityScore(BaseModel):
