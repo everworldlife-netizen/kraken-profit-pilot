@@ -33,6 +33,7 @@ class Settings(BaseSettings):
     x_email: str = ""
     x_password: str = ""
     x_cookies_file: str = "x_cookies.json"
+    x_bridge_token: str = ""
     enable_self_improvement: bool = True
     auto_promote_strategies: bool = False
 

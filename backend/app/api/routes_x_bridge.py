@@ -9,8 +9,9 @@ from __future__ import annotations
 
 import time
 from typing import Any
-from fastapi import APIRouter
+from fastapi import APIRouter, Header, HTTPException
 from pydantic import BaseModel
+from app.config import get_settings
 
 router = APIRouter(prefix="/api/internal", tags=["x-bridge"])
 
@@ -26,7 +27,10 @@ class TweetPush(BaseModel):
 
 
 @router.post("/x_push")
-async def x_push(body: TweetPush):
+async def x_push(body: TweetPush, x_bridge_token: str = Header(default="")):
+    settings = get_settings()
+    if not settings.x_bridge_token or x_bridge_token != settings.x_bridge_token:
+        raise HTTPException(status_code=403, detail="X bridge token is missing or invalid.")
     _tweet_buffer[body.pair] = {
         "tweets": body.tweets,
         "ts": time.time(),
