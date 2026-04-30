@@ -32,7 +32,7 @@ class Settings(BaseSettings):
     x_username: str = ""
     x_email: str = ""
     x_password: str = ""
-    x_cookies_file: str = "backend/x_cookies.json"
+    x_cookies_file: str = "x_cookies.json"
     enable_self_improvement: bool = True
     auto_promote_strategies: bool = False
 

@@ -32,12 +32,18 @@ store = MarketStore()
 
 
 def build_x_provider():
-    if settings.x_username and settings.x_password:
+    cfg = get_settings()
+    if (
+        cfg.x_provider == "twikit"
+        and cfg.x_username
+        and cfg.x_email
+        and cfg.x_password
+    ):
         return TwikitProvider(
-            username=settings.x_username,
-            email=settings.x_email,
-            password=settings.x_password,
-            cookies_file=settings.x_cookies_file,
+            username=cfg.x_username,
+            email=cfg.x_email,
+            password=cfg.x_password,
+            cookies_file=cfg.x_cookies_file,
         )
     return MockXProvider()
 
