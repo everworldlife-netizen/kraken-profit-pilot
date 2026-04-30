@@ -4,6 +4,11 @@ RISK = {"hack", "exploit", "halt", "lawsuit", "delisting", "outage"}
 SPAM = {"100x", "guaranteed", "airdrop", "dm me", "pump group"}
 
 
+def social_feed_startup_message(provider_name: str, live_feed: bool) -> str:
+    state = "LIVE" if live_feed else "DEGRADED_TO_MOCK"
+    return f"Social signal feed status: provider={provider_name} state={state}"
+
+
 def classify_text(text: str) -> dict:
     t = text.lower()
     bullish = sum(word in t for word in BULLISH)

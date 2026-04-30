@@ -12,6 +12,9 @@ from app.market.market_data import MarketStore
 from app.market.mock_market import MockMarket
 from app.market.regime import detect_regime
 from app.signals.x_mock_provider import MockXProvider
+from app.signals.x_twikit_provider import TwikitProvider
+from app.signals.x_twscrape_provider import TwscrapeProvider
+from app.signals.sentiment import social_feed_startup_message
 from app.strategy.grid_strategy import GridStrategy
 from app.strategy.risk_manager import RiskManager
 from app.strategy.session_manager import SessionManager
@@ -27,7 +30,17 @@ settings = get_settings()
 state = runtime.state
 market = MockMarket()
 store = MarketStore()
-x_provider = MockXProvider()
+
+
+def build_x_provider():
+    if settings.x_provider == "twikit":
+        return TwikitProvider()
+    elif settings.x_provider == "twscrape":
+        return TwscrapeProvider()
+    return MockXProvider()
+
+
+x_provider = build_x_provider()
 risk_manager = RiskManager(settings)
 session_manager = SessionManager(settings.paper_starting_balance, settings.session_profit_target_pct, settings.daily_profit_target_pct, settings.max_session_loss_pct, settings.max_daily_loss_pct)
 paper_broker = PaperBroker(settings.paper_starting_balance)
@@ -108,6 +121,7 @@ async def engine_loop() -> None:
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     init_db()
+    print(social_feed_startup_message(x_provider.provider_name, x_provider.live_feed), flush=True)
     state["task"] = asyncio.create_task(engine_loop())
     yield
     state["running"] = False

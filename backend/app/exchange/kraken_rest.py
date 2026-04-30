@@ -5,7 +5,7 @@ import time
 from urllib.parse import urlencode
 import httpx
 from app.config import Settings
-from app.exchange.kraken_types import kraken_pair
+from app.exchange.kraken_types import PAIR_MAP, kraken_pair
 
 
 class KrakenApiError(RuntimeError):
@@ -70,6 +70,27 @@ class KrakenRestClient:
 
     async def get_order_book(self, pair: str, count: int = 25) -> dict:
         return await self._public("Depth", {"pair": kraken_pair(pair), "count": count})
+
+    async def fetch_pair_minimums(self) -> dict[str, float]:
+        result = await self._public("AssetPairs")
+        minimums: dict[str, float] = {}
+        for friendly, kraken_code in PAIR_MAP.items():
+            for key, meta in result.items():
+                identifiers = {key, meta.get("altname", ""), meta.get("wsname", ""), kraken_code}
+                if kraken_code in identifiers or friendly in identifiers:
+                    try:
+                        minimums[friendly] = float(meta["ordermin"])
+                    except (KeyError, TypeError, ValueError):
+                        continue
+                    break
+        for key, meta in result.items():
+            try:
+                minimums.setdefault(key, float(meta["ordermin"]))
+                if meta.get("wsname"):
+                    minimums.setdefault(meta["wsname"], float(meta["ordermin"]))
+            except (KeyError, TypeError, ValueError):
+                continue
+        return minimums
 
     async def get_balance(self) -> dict:
         return await self._private("Balance")
