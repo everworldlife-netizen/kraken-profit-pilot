@@ -29,6 +29,10 @@ class Settings(BaseSettings):
     max_consecutive_losses: int = 4
     x_signals_enabled: bool = True
     x_provider: str = "mock"
+    x_username: str = ""
+    x_email: str = ""
+    x_password: str = ""
+    x_cookies_file: str = "x_cookies.json"
     enable_self_improvement: bool = True
     auto_promote_strategies: bool = False
 

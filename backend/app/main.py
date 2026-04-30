@@ -13,7 +13,6 @@ from app.market.mock_market import MockMarket
 from app.market.regime import detect_regime
 from app.signals.x_mock_provider import MockXProvider
 from app.signals.x_twikit_provider import TwikitProvider
-from app.signals.x_twscrape_provider import TwscrapeProvider
 from app.signals.sentiment import social_feed_startup_message
 from app.strategy.grid_strategy import GridStrategy
 from app.strategy.risk_manager import RiskManager
@@ -33,10 +32,19 @@ store = MarketStore()
 
 
 def build_x_provider():
-    if settings.x_provider == "twikit":
-        return TwikitProvider()
-    elif settings.x_provider == "twscrape":
-        return TwscrapeProvider()
+    cfg = get_settings()
+    if (
+        cfg.x_provider == "twikit"
+        and cfg.x_username
+        and cfg.x_email
+        and cfg.x_password
+    ):
+        return TwikitProvider(
+            username=cfg.x_username,
+            email=cfg.x_email,
+            password=cfg.x_password,
+            cookies_file=cfg.x_cookies_file,
+        )
     return MockXProvider()
 
 
@@ -58,6 +66,8 @@ async def engine_loop() -> None:
         try:
             prices, rows = {}, []
             signals_list = await x_provider.latest(settings.pair_list)
+            if not signals_list and x_provider.provider_name != "mock":
+                signals_list = await MockXProvider().latest(settings.pair_list)
             signals = {s.pair: s.model_dump() for s in signals_list}
             for pair in settings.pair_list:
                 try:
