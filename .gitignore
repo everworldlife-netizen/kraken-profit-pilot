@@ -1,5 +1,6 @@
 vendor/research/
 backend/.env
+backend/x_cookies.json
 backend/.venv/
 backend/__pycache__/
 backend/app.db
