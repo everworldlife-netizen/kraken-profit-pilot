@@ -13,6 +13,7 @@ from app.market.mock_market import MockMarket
 from app.market.regime import detect_regime
 from app.signals.x_mock_provider import MockXProvider
 from app.signals.x_twikit_provider import TwikitProvider
+from app.signals.x_browser_provider import XBrowserBridgeProvider
 from app.signals.sentiment import social_feed_startup_message
 from app.strategy.grid_strategy import GridStrategy
 from app.strategy.risk_manager import RiskManager
@@ -21,7 +22,7 @@ from app.brokers.paper_broker import PaperBroker
 from app.brokers.live_broker import LiveBroker
 from app.learning.learning_engine import LearningEngine
 from app.models.db_models import Tick, Signal, Opportunity, BotEvent
-from app.api import routes_status, routes_control, routes_settings, routes_journal, routes_signals, routes_learning
+from app.api import routes_status, routes_control, routes_settings, routes_journal, routes_signals, routes_learning, routes_x_bridge
 from app import runtime
 
 
@@ -33,6 +34,8 @@ store = MarketStore()
 
 def build_x_provider():
     cfg = get_settings()
+    if cfg.x_provider == "x_browser":
+        return XBrowserBridgeProvider()
     if (
         cfg.x_provider == "twikit"
         and cfg.x_username
@@ -49,6 +52,7 @@ def build_x_provider():
 
 
 x_provider = build_x_provider()
+runtime.x_provider = x_provider
 risk_manager = RiskManager(settings)
 session_manager = SessionManager(settings.paper_starting_balance, settings.session_profit_target_pct, settings.daily_profit_target_pct, settings.max_session_loss_pct, settings.max_daily_loss_pct)
 paper_broker = PaperBroker(settings.paper_starting_balance)
@@ -148,6 +152,7 @@ app.include_router(routes_settings.router)
 app.include_router(routes_journal.router)
 app.include_router(routes_signals.router)
 app.include_router(routes_learning.router)
+app.include_router(routes_x_bridge.router)
 
 
 @app.websocket("/ws")
