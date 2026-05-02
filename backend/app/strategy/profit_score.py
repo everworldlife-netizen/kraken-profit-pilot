@@ -18,8 +18,8 @@ def calculate_profit_score(
     buy_low = ticker["last"] <= indicators["support"] * 1.003
     trend_bonus = 12 if regime["label"] in {"sideways", "uptrend"} else -12
     x_score = x_signal.get("score", 50)
-    if x_signal.get("provider_mock", False):
-        # social_bonus zeroed — live X feed not connected
+    if not x_signal or x_signal.get("provider_mock", False):
+        # social_bonus zeroed - live X feed not connected
         social_bonus = 0
     else:
         social_bonus = 15 if x_score >= 70 else 6 if x_score >= 55 else -22
@@ -42,3 +42,4 @@ def calculate_profit_score(
     if action == "wait":
         reason = "The bot is waiting because the opportunity is not strong enough after risk, fees, spread, and social confirmation."
     return {"pair": pair, "score": round(score, 2), "action": action, "size_multiplier": size, "explanation": reason}
+

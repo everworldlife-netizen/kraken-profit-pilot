@@ -4,6 +4,67 @@ Kraken Profit Pilot is a full-stack, beginner-friendly Kraken spot crypto tradin
 
 Profit is the goal of every session, but profit is never guaranteed. The bot protects capital first. It never uses leverage, futures, martingale sizing, withdrawals, or direct trades from X posts.
 
+## Continuous Kraken Arbitrage
+
+The backend continuously scans Kraken spot markets for triangular routes such as `USD -> BTC -> ETH -> USD`. The scanner calculates net edge after configured taker fees and a slippage buffer, then publishes the best candidates in the live snapshot.
+
+Strategy selection is controlled by `STRATEGY_MODE`:
+
+```env
+STRATEGY_MODE=grid       # grid/profit-score entries and exits only
+STRATEGY_MODE=arbitrage  # triangular Kraken arbitrage only
+STRATEGY_MODE=hybrid     # run both, with arbitrage execution taking priority in a loop
+STRATEGY_MODE=copy_trade # copy configured leader-trade signals only
+```
+
+Arbitrage execution is off by default:
+
+```env
+ARBITRAGE_ENABLED=true
+ARBITRAGE_EXECUTE_LIVE=false
+ARBITRAGE_COMPOUND_SIZING=true
+ARBITRAGE_CAPITAL_PCT=15.0
+ARBITRAGE_MAX_START_AMOUNT=25.0
+ARBITRAGE_MIN_PROFIT_PCT=0.75
+```
+
+With compounding sizing enabled, the route start amount is recalculated from available cash every loop, capped by `ARBITRAGE_MAX_START_AMOUNT`. To submit real orders, live trading must be enabled and `ARBITRAGE_EXECUTE_LIVE=true` must be set. Before live execution, the bot can verify the candidate against Kraken order-book depth with `ARBITRAGE_DEPTH_VERIFY_LIVE=true`. Live arbitrage orders use IOC limit orders, but Kraken spot does not provide atomic multi-pair triangular execution, so partial fills or rejected follow-up legs can still happen.
+
+## Copy Trade Mode
+
+Copy trade mode reads explicit local copy signals from `COPY_TRADE_SIGNALS_FILE`, or Future.fun wallet-intelligence edges when `COPY_TRADE_SOURCE=future_fun`, and routes any copied entry through normal live-mode, risk, session, spread, and sizing checks.
+
+Example `backend/copy_trade_signals.json`:
+
+```json
+{
+  "signals": [
+    {
+      "pair": "BTC/USD",
+      "side": "buy",
+      "source_notional": 100,
+      "confidence": 0.9,
+      "trader": "leader-name",
+      "reason": "Leader opened a spot BTC position"
+    }
+  ]
+}
+```
+
+Sizing uses `source_notional * COPY_TRADE_SCALE_PCT`, capped by `COPY_TRADE_MAX_NOTIONAL_USD` and available USD cash.
+
+Future.fun wallet-intelligence copy mode:
+
+```env
+STRATEGY_MODE=copy_trade
+X_PROVIDER=future_fun
+COPY_TRADE_SOURCE=future_fun
+COPY_TRADE_FUTURE_FUN_SOURCE_NOTIONAL=100
+COPY_TRADE_MIN_CONFIDENCE=0.75
+```
+
+In this mode, the bot scans the active Kraken pair universe, asks the Future.fun provider for wallet confirmations, ignores risky or exit-heavy pairs, and copies only pairs with enough confirming high-quality wallets.
+
 ## Reference Sources
 
 The project keeps research repos under `vendor/research` and imports packages where appropriate:

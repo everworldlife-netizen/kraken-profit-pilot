@@ -28,6 +28,8 @@ class RiskManager:
             return False, "Blocked because coin exposure is too high."
         if self.consecutive_losses >= self.settings.max_consecutive_losses:
             return False, "Blocked because consecutive losses limit was hit."
+        if side == "buy" and self.settings.x_provider == "future_fun" and (not x_signal or x_signal.get("provider_mock", True)):
+            return False, "Blocked because Future.fun wallet confirmation is not available for this pair yet."
         if side == "buy" and x_signal.get("risk_alert"):
             return False, "Blocked because X risk alert is active."
         if regime.get("label") == "danger":

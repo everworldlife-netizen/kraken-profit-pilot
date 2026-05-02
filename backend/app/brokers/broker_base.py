@@ -3,7 +3,7 @@ from abc import ABC, abstractmethod
 
 class BrokerBase(ABC):
     @abstractmethod
-    async def place_order(self, pair: str, side: str, ordertype: str, volume: float, price: float | None, reason: str) -> dict:
+    async def place_order(self, pair: str, side: str, ordertype: str, volume: float, price: float | None, reason: str, timeinforce: str | None = None) -> dict:
         raise NotImplementedError
 
     @abstractmethod

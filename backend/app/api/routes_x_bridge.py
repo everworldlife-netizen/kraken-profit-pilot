@@ -29,7 +29,8 @@ class TweetPush(BaseModel):
 @router.post("/x_push")
 async def x_push(body: TweetPush, x_bridge_token: str = Header(default="")):
     settings = get_settings()
-    if not settings.x_bridge_token or x_bridge_token != settings.x_bridge_token:
+    # Only enforce the token when one is explicitly configured in .env
+    if settings.x_bridge_token and x_bridge_token != settings.x_bridge_token:
         raise HTTPException(status_code=403, detail="X bridge token is missing or invalid.")
     _tweet_buffer[body.pair] = {
         "tweets": body.tweets,

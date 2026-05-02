@@ -2,6 +2,14 @@ vendor/research/
 backend/.env
 x_cookies.json
 backend/x_cookies.json
+future_fun_cookies.json
+backend/future_fun_cookies.json
+future_fun_wallets.json
+backend/future_fun_wallets.json
+future_fun_positions.json
+backend/future_fun_positions.json
+future_fun_markets.json
+backend/future_fun_markets.json
 backend/.venv/
 backend/__pycache__/
 backend/app.db
@@ -10,3 +18,8 @@ frontend/.next/
 frontend/out/
 *.pyc
 .DS_Store
+
+# Local runtime logs/build artifacts
+backend/*.log
+frontend/tsconfig.tsbuildinfo
+

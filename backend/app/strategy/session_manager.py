@@ -22,6 +22,8 @@ class SessionManager:
     def update(self, current_equity: float, daily_pnl_pct: float = 0) -> SessionState:
         self.state.current_equity = current_equity
         session_pct = ((current_equity / self.state.start_equity) - 1) * 100
+        self.state.realized_pnl = current_equity - self.state.start_equity
+        self.state.unrealized_pnl = 0
         if self.state.mode == "lock_gains" and self.state.locked_floor is not None and current_equity < self.state.locked_floor:
             self.state.mode = "stopped"
         elif daily_pnl_pct <= -self.max_daily_loss_pct:
