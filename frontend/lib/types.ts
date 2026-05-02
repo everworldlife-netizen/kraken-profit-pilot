@@ -1,18 +1,56 @@
 export type Ticker = { pair: string; bid: number; ask: number; last: number; spread_pct: number; source: string };
 export type Opportunity = { pair: string; score: number; action: string; size_multiplier: number; explanation: string };
 export type XSignal = { pair: string; state: string; score: number; reason: string; risk_alert: boolean };
+export type ArbitrageOpportunity = {
+  action: string;
+  route: string[];
+  route_label: string;
+  start_asset: string;
+  start_amount: number;
+  end_amount: number;
+  profit: number;
+  profit_pct: number;
+  reason: string;
+  legs: Array<Record<string, number | string>>;
+};
 export type Snapshot = {
   appName?: string;
   mode?: "paper" | "live";
+  strategyMode?: "grid" | "arbitrage" | "hybrid" | "copy_trade";
   botStatus?: string;
   krakenStatus?: string;
   emergencyStop?: boolean;
   tickers?: Ticker[];
   opportunities?: Opportunity[];
+  arbitrage?: {
+    enabled: boolean;
+    modeEnabled: boolean;
+    executeLive: boolean;
+    compoundSizing: boolean;
+    capitalPct: number;
+    maxStartAmount: number;
+    startAsset: string;
+    startAmount: number;
+    pairCount: number;
+    opportunities: ArbitrageOpportunity[];
+    decision: Record<string, unknown>;
+    cooldownSeconds: number;
+  };
+  copyTrade?: {
+    enabled: boolean;
+    source?: string;
+    signalCount: number;
+    minConfidence: number;
+    scalePct: number;
+    maxNotionalUsd: number;
+    candidate?: Record<string, unknown> | null;
+    decision: Record<string, unknown>;
+  };
   signals?: XSignal[];
   decision?: { action: string; reason: string };
-  session?: { mode: string; start_equity: number; current_equity: number; locked_floor?: number };
-  riskState?: Record<string, number>;
+  account?: { baseCurrency?: string; availableBalance?: number; usdCash?: number; source?: string };
+  session?: { mode: string; start_equity: number; current_equity: number; realized_pnl?: number; unrealized_pnl?: number; locked_floor?: number };
+  riskState?: Record<string, number | boolean>;
   positions?: Record<string, { quantity: number; avg_entry: number }>;
   orders?: Array<Record<string, unknown>>;
   trades?: Array<Record<string, unknown>>;

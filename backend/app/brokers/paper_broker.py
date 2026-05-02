@@ -13,7 +13,7 @@ class PaperBroker(BrokerBase):
     def equity(self, prices: dict[str, float]) -> float:
         return self.cash + sum(pos["quantity"] * prices.get(pair, pos["avg_entry"]) for pair, pos in self.positions.items())
 
-    async def place_order(self, pair: str, side: str, ordertype: str, volume: float, price: float | None, reason: str) -> dict:
+    async def place_order(self, pair: str, side: str, ordertype: str, volume: float, price: float | None, reason: str, timeinforce: str | None = None) -> dict:
         fill_price = float(price or 0)
         txid = f"paper-{uuid.uuid4().hex[:12]}"
         fee = fill_price * volume * self.fee_pct
@@ -33,7 +33,7 @@ class PaperBroker(BrokerBase):
             pnl = (fill_price - pos["avg_entry"]) * sell_qty - fee
             pos["quantity"] -= sell_qty
             self.cash += fill_price * sell_qty - fee
-        order = {"txid": txid, "pair": pair, "side": side, "ordertype": ordertype, "volume": volume, "price": fill_price, "status": "filled", "live": False, "reason": reason}
+        order = {"txid": txid, "pair": pair, "side": side, "ordertype": ordertype, "volume": volume, "price": fill_price, "status": "filled", "live": False, "reason": reason, "timeinforce": timeinforce}
         self.orders.append(order)
         self.trades.append({**order, "pnl": pnl})
         return order
