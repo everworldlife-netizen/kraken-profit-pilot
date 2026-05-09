@@ -77,11 +77,11 @@ async def kraken_positions():
         if float(amount or 0) >= 1e-6
     }
 
-    # --- 2. Build cost basis from trade history ---
+    # --- 2. Build cost basis from full trade history (paginated) ---
     # cost_basis[asset] = (total_cost_usd, total_volume)
     cost_basis: dict[str, tuple[float, float]] = {}
     try:
-        history = await kraken_client.get_recent_trades()
+        history = await kraken_client.get_all_trades()
         trades_raw = history.get("trades", {})
         for trade in trades_raw.values():
             pair_code = trade.get("pair", "")
@@ -187,6 +187,14 @@ async def kraken_positions():
     # Sort: crypto first (by value desc), then fiat
     positions.sort(key=lambda p: (p["isFiat"], -(p["valueUsd"] or 0)))
 
+    # Recompute totals only over positions where we have both sides
+    costed_value = sum(p["valueUsd"] for p in positions if p["costBasisUsd"] is not None and p["valueUsd"] is not None)
+    costed_basis = sum(p["costBasisUsd"] for p in positions if p["costBasisUsd"] is not None)
+    costed_pnl = costed_value - costed_basis if costed_basis > 0 else None
+    costed_pnl_pct = ((costed_value / costed_basis) - 1) * 100 if costed_basis > 0 else None
+    positions_with_cost = sum(1 for p in positions if p["costBasisUsd"] is not None and not p["isFiat"])
+    positions_without_cost = sum(1 for p in positions if p["costBasisUsd"] is None and not p["isFiat"])
+
     # --- 5. Open orders ---
     open_orders_summary = []
     try:
@@ -223,9 +231,11 @@ async def kraken_positions():
     result["account"] = {
         "usdCash": held.get("USD", 0.0),
         "totalValueUsd": total_value_usd,
-        "totalCostBasisUsd": total_cost_usd if total_cost_usd > 0 else None,
-        "totalUnrealizedPnl": total_unrealized_pnl if total_cost_usd > 0 else None,
-        "totalUnrealizedPnlPct": total_unrealized_pnl_pct,
+        "totalCostBasisUsd": costed_basis if costed_basis > 0 else None,
+        "totalUnrealizedPnl": costed_pnl,
+        "totalUnrealizedPnlPct": costed_pnl_pct,
+        "positionsWithCostBasis": positions_with_cost,
+        "positionsWithoutCostBasis": positions_without_cost,
         "openOrderCount": len(open_orders_summary),
     }
     result["positions"] = positions

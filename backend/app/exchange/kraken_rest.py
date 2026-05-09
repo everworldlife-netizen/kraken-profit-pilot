@@ -240,6 +240,22 @@ class KrakenRestClient:
     async def get_recent_trades(self) -> dict:
         return await self._private("TradesHistory")
 
+    async def get_all_trades(self) -> dict:
+        """Fetch full trade history by paginating with offset until exhausted."""
+        all_trades: dict = {}
+        offset = 0
+        while True:
+            result = await self._private("TradesHistory", {"ofs": str(offset)})
+            batch = result.get("trades", {})
+            if not batch:
+                break
+            all_trades.update(batch)
+            count = result.get("count", 0)
+            offset += len(batch)
+            if offset >= count or len(batch) == 0:
+                break
+        return {"trades": all_trades}
+
     async def add_order(
         self,
         pair: str,
