@@ -9,6 +9,7 @@ import { SessionModeBadge } from "@/components/session-mode-badge";
 import { SignalCard } from "@/components/signal-card";
 import { StatusCard } from "@/components/status-card";
 import { TradingChart } from "@/components/trading-chart";
+import { AiAnalystPanel } from "@/components/ai-analyst-panel";
 import { Card } from "@/components/ui/card";
 import { useAppStore } from "@/lib/store";
 import { money } from "@/lib/format";
@@ -46,6 +47,7 @@ export default function DashboardPage() {
         <div className="grid gap-5 xl:grid-cols-[1fr_1.35fr]"><BotExplanationCard reason={snapshot.decision?.reason} /><TradingChart tickers={snapshot.tickers} /></div>
         <ArbitragePanel arbitrage={snapshot.arbitrage} />
         <div className="grid gap-5 xl:grid-cols-[1.4fr_.8fr]"><OpportunityTable rows={snapshot.opportunities} /><div className="grid gap-4">{(snapshot.signals ?? []).slice(0, 3).map((s) => <SignalCard key={s.pair} signal={s} />)}</div></div>
+        <AiAnalystPanel />
       </section>
     </AppShell>
   );

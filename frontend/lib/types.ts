@@ -1,4 +1,6 @@
 export type Ticker = { pair: string; bid: number; ask: number; last: number; spread_pct: number; source: string };
+export type AIChatMessage = { role: "user" | "assistant"; content: string };
+export type AIInsight = { summary: string; model?: string; error?: string };
 export type Opportunity = { pair: string; score: number; action: string; size_multiplier: number; explanation: string };
 export type XSignal = { pair: string; state: string; score: number; reason: string; risk_alert: boolean };
 export type ArbitrageOpportunity = {

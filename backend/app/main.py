@@ -30,7 +30,7 @@ from app.brokers.paper_broker import PaperBroker
 from app.brokers.live_broker import LiveBroker
 from app.learning.learning_engine import LearningEngine
 from app.models.db_models import Tick, Signal, Opportunity, BotEvent, Trade
-from app.api import routes_status, routes_control, routes_settings, routes_journal, routes_signals, routes_learning, routes_x_bridge
+from app.api import routes_status, routes_control, routes_settings, routes_journal, routes_signals, routes_learning, routes_x_bridge, routes_ai
 from app import runtime
 
 
@@ -713,6 +713,7 @@ app.include_router(routes_journal.router)
 app.include_router(routes_signals.router)
 app.include_router(routes_learning.router)
 app.include_router(routes_x_bridge.router)
+app.include_router(routes_ai.router)
 
 
 @app.websocket("/ws")

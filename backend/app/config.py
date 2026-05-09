@@ -80,6 +80,7 @@ class Settings(BaseSettings):
     future_fun_allow_wallet_quality_confirmation: bool = True
     enable_self_improvement: bool = True
     auto_promote_strategies: bool = False
+    anthropic_api_key: str = ""
 
     @property
     def pair_list(self) -> list[str]:
