@@ -96,6 +96,8 @@ git clone https://github.com/TanStack/table vendor/research/tanstack-table
 
 ## Backend Setup
 
+**macOS / Linux (bash)**
+
 ```bash
 cd backend
 python -m venv .venv
@@ -105,13 +107,48 @@ cp .env.example .env
 python run.py
 ```
 
-Windows activation:
+**Windows (PowerShell) — quick start**
+
+Run the convenience script from the repo root to do everything in one step:
 
 ```powershell
+.\scripts\setup.ps1
+```
+
+Or follow the manual steps below.
+
+**Windows (PowerShell) — manual**
+
+> **Note:** PowerShell aliases `curl` to `Invoke-WebRequest`, which does **not** accept Unix flags like `-fsSL`.
+> Use `curl.exe` (available natively in Windows 10 1803+ and via Git for Windows) when a command requires those flags, or use the `Invoke-WebRequest` form shown below.
+
+```powershell
+cd backend
+python -m venv .venv
 .venv\Scripts\activate
+pip install -r requirements.txt
+Copy-Item .env.example .env
+python run.py
+```
+
+If you need to download a file from PowerShell instead of using `curl -fsSL <url>`, use one of these equivalents:
+
+```powershell
+# Option 1 – curl.exe (ships with Windows 10 1803+ and Git for Windows)
+curl.exe -fsSL <url> -o output_file
+
+# Option 2 – Invoke-WebRequest
+Invoke-WebRequest -Uri "<url>" -OutFile output_file
+
+# Option 3 – pipe content directly to a command (equivalent of curl url | bash)
+$script = (Invoke-WebRequest -Uri "<url>").Content
+# review $script before executing it, then:
+# Invoke-Expression $script
 ```
 
 ## Frontend Setup
+
+**macOS / Linux / Windows**
 
 ```bash
 cd frontend
@@ -123,7 +160,16 @@ Open `http://localhost:3000`.
 
 ## Tests
 
+**macOS / Linux (bash)**
+
 ```bash
+cd backend
+pytest
+```
+
+**Windows (PowerShell)**
+
+```powershell
 cd backend
 pytest
 ```
