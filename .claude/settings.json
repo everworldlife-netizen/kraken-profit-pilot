@@ -1,0 +1,42 @@
+{
+  "mcpServers": {
+    "hummingbot": {
+      "type": "stdio",
+      "command": "uvx",
+      "args": ["hummingbot-mcp"],
+      "env": {
+        "HUMMINGBOT_HOST": "localhost",
+        "HUMMINGBOT_PORT": "15888",
+        "HUMMINGBOT_PASSWORD": ""
+      },
+      "description": "Hummingbot Gateway MCP server. Enables Claude to deploy bots, detect arbitrage opportunities, manage liquidity positions, and execute DEX swaps directly from the CLI. Set HUMMINGBOT_PASSWORD to your Gateway passphrase."
+    },
+    "coinapi": {
+      "type": "stdio",
+      "command": "uvx",
+      "args": ["coinapi-mcp"],
+      "env": {
+        "COINAPI_KEY": ""
+      },
+      "description": "CoinAPI MCP server (53 self-describing tools). Provides Claude with native access to tick-level feeds, live order books, bid/ask quotes, full L2/L3 snapshots, and OHLCV history across 300+ exchanges without middleware noise. Set COINAPI_KEY to your CoinAPI key (free tier available at coinapi.io)."
+    },
+    "coinstats": {
+      "type": "stdio",
+      "command": "uvx",
+      "args": ["coinstats-mcp"],
+      "env": {
+        "COINSTATS_API_KEY": ""
+      },
+      "description": "CoinStats MCP server. Unified data layer aggregating market, wallet, and DeFi data across 120+ blockchains. Enables Claude to query portfolio data, multi-chain positions, and DeFi protocol stats. Set COINSTATS_API_KEY to your CoinStats API key."
+    }
+  },
+  "permissions": {
+    "allow": [
+      "Bash(git:*)",
+      "Bash(python:*)",
+      "Bash(pip:*)",
+      "Bash(pytest:*)",
+      "Bash(uvicorn:*)"
+    ]
+  }
+}

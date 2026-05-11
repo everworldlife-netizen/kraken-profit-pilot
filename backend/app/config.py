@@ -81,6 +81,35 @@ class Settings(BaseSettings):
     enable_self_improvement: bool = True
     auto_promote_strategies: bool = False
 
+    # ------------------------------------------------------------------
+    # CCXT – universal exchange market data layer
+    # ------------------------------------------------------------------
+    ccxt_exchange: str = "kraken"
+    ccxt_api_key: str = ""
+    ccxt_api_secret: str = ""
+    ccxt_load_markets: bool = True
+    # market_data_source: kraken (default custom REST) | ccxt | coinapi
+    market_data_source: str = "kraken"
+
+    # ------------------------------------------------------------------
+    # CoinAPI – institutional tick-level data
+    # ------------------------------------------------------------------
+    coinapi_key: str = ""
+    coinapi_exchange_id: str = "KRAKEN"
+
+    # ------------------------------------------------------------------
+    # Hummingbot Gateway
+    # ------------------------------------------------------------------
+    hummingbot_enabled: bool = False
+    hummingbot_host: str = "localhost"
+    hummingbot_port: int = 15888
+    hummingbot_password: str = ""
+
+    # ------------------------------------------------------------------
+    # CoinStats – multi-chain portfolio aggregation
+    # ------------------------------------------------------------------
+    coinstats_api_key: str = ""
+
     @property
     def pair_list(self) -> list[str]:
         return [p.strip() for p in self.pairs.split(",") if p.strip()]

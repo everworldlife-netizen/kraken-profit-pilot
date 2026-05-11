@@ -31,6 +31,10 @@ from app.brokers.live_broker import LiveBroker
 from app.learning.learning_engine import LearningEngine
 from app.models.db_models import Tick, Signal, Opportunity, BotEvent, Trade
 from app.api import routes_status, routes_control, routes_settings, routes_journal, routes_signals, routes_learning, routes_x_bridge
+from app.api import routes_hummingbot, routes_backtest
+from app.exchange.ccxt_client import CCXTClient
+from app.exchange.coinapi_client import CoinAPIClient
+from app.hummingbot.hummingbot_client import HummingbotClient
 from app import runtime
 
 
@@ -42,6 +46,12 @@ store = MarketStore()
 active_pair_list = settings.pair_list
 signal_pair_list = settings.pair_list
 active_arbitrage_pair_list: list[str] = []
+
+# Optional extended market data clients (activated by MARKET_DATA_SOURCE setting)
+ccxt_client = CCXTClient(settings)
+coinapi_client = CoinAPIClient(settings)
+hummingbot_client = HummingbotClient(settings)
+routes_hummingbot.set_client(hummingbot_client)
 
 
 def build_x_provider():
@@ -304,7 +314,17 @@ async def engine_loop() -> None:
                 signals_list = await MockXProvider().latest(signal_pairs_before_scan)
             signals = {s.pair: s.model_dump() for s in signals_list}
             try:
-                ticker_batch = await kraken_client.get_tickers(market_data_pairs)
+                if settings.market_data_source == "ccxt" and ccxt_client.available:
+                    ticker_batch = await ccxt_client.get_tickers(market_data_pairs)
+                elif settings.market_data_source == "coinapi" and coinapi_client.available:
+                    ticker_batch = {}
+                    for _p in market_data_pairs:
+                        try:
+                            ticker_batch[_p] = await coinapi_client.get_ticker(_p)
+                        except Exception:
+                            pass
+                else:
+                    ticker_batch = await kraken_client.get_tickers(market_data_pairs)
             except Exception:
                 ticker_batch = {}
             for pair in pair_list:
@@ -702,6 +722,9 @@ async def lifespan(app: FastAPI):
     if hasattr(x_provider, "close"):
         await x_provider.close()
     await kraken_client.close()
+    await ccxt_client.close()
+    await coinapi_client.close()
+    await hummingbot_client.close()
 
 
 app = FastAPI(title=settings.app_name, lifespan=lifespan)
@@ -713,6 +736,8 @@ app.include_router(routes_journal.router)
 app.include_router(routes_signals.router)
 app.include_router(routes_learning.router)
 app.include_router(routes_x_bridge.router)
+app.include_router(routes_hummingbot.router)
+app.include_router(routes_backtest.router)
 
 
 @app.websocket("/ws")
