@@ -13,3 +13,30 @@ export async function emergencyStop() {
   if (!res.ok) throw new Error("Emergency stop failed");
   return res.json();
 }
+
+export async function getAgentStatus() {
+  const res = await fetch(`${API_BASE}/api/agents/status`, { cache: "no-store" });
+  if (!res.ok) throw new Error("Agent status unavailable");
+  return res.json();
+}
+
+export async function getAgentHistory() {
+  const res = await fetch(`${API_BASE}/api/agents/history`, { cache: "no-store" });
+  if (!res.ok) throw new Error("Agent history unavailable");
+  return res.json();
+}
+
+export async function startAgents(intervalSeconds = 120, paperMode = true) {
+  const res = await fetch(`${API_BASE}/api/agents/start`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ research_interval_seconds: intervalSeconds, paper_mode: paperMode }),
+  });
+  return res.json();
+}
+
+export async function stopAgents() {
+  const res = await fetch(`${API_BASE}/api/agents/stop`, { method: "POST" });
+  return res.json();
+}
+

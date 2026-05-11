@@ -1,9 +1,10 @@
 import Link from "next/link";
-import { Activity, BarChart3, Brain, History, Radar, Settings, Shield, Terminal } from "lucide-react";
+import { Activity, BarChart3, Bot, Brain, History, Radar, Settings, Shield, Terminal } from "lucide-react";
 
 const items = [
   ["Command Center", "/dashboard", Terminal],
   ["Trading", "/trading", Activity],
+  ["Agents", "/agents", Bot],
   ["Signals", "/signals", Radar],
   ["Learning", "/learning", Brain],
   ["History", "/history", History],
