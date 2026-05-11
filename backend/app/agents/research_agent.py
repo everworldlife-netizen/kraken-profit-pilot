@@ -1,54 +1,17 @@
 """
-Research Agent — continuously analyzes crypto markets using Claude claude-opus-4-7 with
-adaptive thinking and real market data tools, then emits structured TradingRecommendation
-objects for the Trading Agent to act on.
+Rule-based Research Agent — scans market data and produces TradingRecommendation
+objects using momentum, volume, and spread analysis. No LLM API required.
 """
 
 from __future__ import annotations
 
 import asyncio
-import json
 import logging
 import time
 from dataclasses import dataclass, field
 from typing import Any
 
-import anthropic
-
 log = logging.getLogger(__name__)
-
-SYSTEM_PROMPT = """You are an elite crypto research agent with deep expertise in market microstructure,
-technical analysis, on-chain signals, and risk management. Your job is to continuously analyze
-cryptocurrency markets and produce clear, actionable trading recommendations.
-
-You have access to real-time market data tools. Use them systematically:
-1. Scan the top spot instruments for momentum/volume leaders
-2. Fetch OHLCV data across multiple timeframes (1h, 4h, 1d) for candidate pairs
-3. Check order book depth and spread to assess liquidity and entry quality
-4. Review funding rates to gauge sentiment and crowding on futures
-5. Pull recent news for macro catalysts
-
-Output ONE structured JSON recommendation per analysis cycle with these exact fields:
-{
-  "pair": "BTC/USD",
-  "action": "buy" | "sell" | "hold",
-  "confidence": 0.0-1.0,
-  "entry_price": float | null,
-  "stop_loss_pct": float,
-  "take_profit_pct": float,
-  "position_size_pct": float,
-  "timeframe": "scalp" | "swing" | "position",
-  "reasoning": "concise explanation",
-  "signals": {"momentum": ..., "volume": ..., "sentiment": ..., "liquidity": ...}
-}
-
-Rules:
-- Only recommend pairs available on Kraken (USD base pairs preferred)
-- confidence < 0.65 → action must be "hold"
-- position_size_pct must be 1-20 (percent of available capital)
-- stop_loss_pct must be negative (e.g., -1.5 means 1.5% below entry)
-- take_profit_pct must be positive
-- Always end your response with a valid JSON block wrapped in ```json ... ```"""
 
 
 @dataclass
@@ -64,7 +27,6 @@ class TradingRecommendation:
     reasoning: str
     signals: dict
     timestamp: float = field(default_factory=time.time)
-    raw_response: str = ""
 
     def is_actionable(self) -> bool:
         return self.action in ("buy", "sell") and self.confidence >= 0.65
@@ -85,294 +47,286 @@ class TradingRecommendation:
         }
 
 
-def _build_tools(market_client: Any, ccxt_client: Any, coinapi_client: Any) -> list[dict]:
-    """Build tool definitions that wrap the available market data clients."""
-    return [
-        {
-            "name": "get_top_pairs",
-            "description": "Get the top cryptocurrency pairs by 24h volume on Kraken. Returns price, volume, and 24h change for each pair.",
-            "input_schema": {
-                "type": "object",
-                "properties": {
-                    "limit": {"type": "integer", "description": "Max pairs to return (default 20)", "default": 20}
-                },
-                "required": [],
-            },
-        },
-        {
-            "name": "get_ohlcv",
-            "description": "Get OHLCV candlestick data for a trading pair. Returns open, high, low, close, volume for each candle.",
-            "input_schema": {
-                "type": "object",
-                "properties": {
-                    "pair": {"type": "string", "description": "Trading pair e.g. BTC/USD"},
-                    "timeframe": {"type": "string", "description": "Candle interval: 1m, 5m, 15m, 1h, 4h, 1d", "default": "1h"},
-                    "limit": {"type": "integer", "description": "Number of candles to return (default 48)", "default": 48},
-                },
-                "required": ["pair"],
-            },
-        },
-        {
-            "name": "get_order_book",
-            "description": "Get the current order book (bids and asks) for a pair to assess liquidity and spread.",
-            "input_schema": {
-                "type": "object",
-                "properties": {
-                    "pair": {"type": "string", "description": "Trading pair e.g. ETH/USD"},
-                    "depth": {"type": "integer", "description": "Order book depth (default 10)", "default": 10},
-                },
-                "required": ["pair"],
-            },
-        },
-        {
-            "name": "get_ticker",
-            "description": "Get the current ticker (last price, bid, ask, 24h volume, 24h change) for a specific pair.",
-            "input_schema": {
-                "type": "object",
-                "properties": {
-                    "pair": {"type": "string", "description": "Trading pair e.g. SOL/USD"}
-                },
-                "required": ["pair"],
-            },
-        },
-        {
-            "name": "get_funding_rates",
-            "description": "Get perpetual futures funding rates for a symbol. Positive funding means longs pay shorts (bullish crowding). Use BTC, ETH, SOL etc.",
-            "input_schema": {
-                "type": "object",
-                "properties": {
-                    "symbol": {"type": "string", "description": "Base asset symbol e.g. BTC"}
-                },
-                "required": ["symbol"],
-            },
-        },
-        {
-            "name": "get_news",
-            "description": "Get recent crypto news and macro headlines that may impact prices.",
-            "input_schema": {
-                "type": "object",
-                "properties": {
-                    "limit": {"type": "integer", "description": "Number of news items (default 10)", "default": 10}
-                },
-                "required": [],
-            },
-        },
-    ]
+def _ema(values: list[float], period: int) -> float:
+    if not values:
+        return 0.0
+    k = 2 / (period + 1)
+    ema = values[0]
+    for v in values[1:]:
+        ema = v * k + ema * (1 - k)
+    return ema
+
+
+def _rsi(closes: list[float], period: int = 14) -> float:
+    if len(closes) < period + 1:
+        return 50.0
+    gains, losses = [], []
+    for i in range(1, len(closes)):
+        diff = closes[i] - closes[i - 1]
+        gains.append(max(diff, 0))
+        losses.append(max(-diff, 0))
+    avg_gain = sum(gains[-period:]) / period
+    avg_loss = sum(losses[-period:]) / period
+    if avg_loss == 0:
+        return 100.0
+    rs = avg_gain / avg_loss
+    return 100 - (100 / (1 + rs))
+
+
+def _volume_usd(ticker: dict) -> float:
+    """Return best available estimate of 24h USD volume from a ticker dict."""
+    last = float(ticker.get("last", ticker.get("close", 0)) or 0)
+    # CCXT / CoinAPI use quote_volume
+    qv = ticker.get("quote_volume") or ticker.get("quoteVolume")
+    if qv:
+        return float(qv)
+    # KrakenRestClient uses volume_24h in base currency
+    bv = ticker.get("volume_24h") or ticker.get("volume") or ticker.get("baseVolume")
+    if bv and last > 0:
+        return float(bv) * last
+    return 0.0
+
+
+def _score_pair(ticker: dict, candles: list) -> tuple[float, str, dict]:
+    """
+    Score a pair using momentum + volume signals.
+    Returns (confidence, action, signals_dict).
+    """
+    try:
+        change_24h = float(ticker.get("percentage", ticker.get("change_pct", 0)) or 0)
+        volume_24h = _volume_usd(ticker)
+        last = float(ticker.get("last", ticker.get("close", 0)) or 0)
+        bid = float(ticker.get("bid", last) or last)
+        ask = float(ticker.get("ask", last) or last)
+        spread_pct = ((ask - bid) / bid * 100) if bid > 0 else 99.0
+    except (TypeError, ZeroDivisionError):
+        return 0.0, "hold", {}
+
+    closes = []
+    volumes = []
+    if candles:
+        for c in candles:
+            if isinstance(c, (list, tuple)) and len(c) >= 5:
+                closes.append(float(c[4]))
+                if len(c) >= 6:
+                    volumes.append(float(c[5]))
+            elif isinstance(c, dict):
+                closes.append(float(c.get("close", 0)))
+                volumes.append(float(c.get("volume", 0)))
+
+    rsi = _rsi(closes) if len(closes) >= 15 else 50.0
+    ema_fast = _ema(closes[-12:], 8) if len(closes) >= 8 else last
+    ema_slow = _ema(closes[-26:], 21) if len(closes) >= 21 else last
+    ema_cross = (ema_fast - ema_slow) / ema_slow * 100 if ema_slow else 0.0
+
+    vol_trend = 0.0
+    if len(volumes) >= 10:
+        recent_vol = sum(volumes[-3:]) / 3
+        baseline_vol = sum(volumes[-10:-3]) / 7
+        vol_trend = (recent_vol - baseline_vol) / baseline_vol * 100 if baseline_vol else 0.0
+
+    signals = {
+        "rsi": round(rsi, 1),
+        "ema_cross_pct": round(ema_cross, 3),
+        "change_24h_pct": round(change_24h, 2),
+        "volume_24h_usd": round(volume_24h, 0),
+        "spread_pct": round(spread_pct, 4),
+        "volume_trend_pct": round(vol_trend, 1),
+    }
+
+    # Reject illiquid pairs
+    if spread_pct > 0.8 or volume_24h < 50_000:
+        return 0.0, "hold", signals
+
+    score = 0.0
+    action = "hold"
+
+    # Momentum signals
+    if change_24h > 2.0:
+        score += 0.2
+    if change_24h > 5.0:
+        score += 0.1
+
+    # EMA cross
+    if ema_cross > 0.1:
+        score += 0.25
+        action = "buy"
+    elif ema_cross < -0.1:
+        score -= 0.25
+        action = "sell"
+
+    # RSI
+    if 40 <= rsi <= 65 and action == "buy":
+        score += 0.2
+    elif rsi > 75:
+        score -= 0.15  # overbought
+    elif rsi < 30 and action == "hold":
+        score += 0.15
+        action = "buy"
+
+    # Volume confirmation
+    if vol_trend > 20:
+        score += 0.15
+    elif vol_trend < -20:
+        score -= 0.1
+
+    confidence = min(max(abs(score), 0.0), 1.0)
+    if score < 0:
+        action = "sell"
+    elif score < 0.3:
+        action = "hold"
+
+    return confidence, action, signals
 
 
 class ResearchAgent:
     """
-    Uses Claude claude-opus-4-7 with adaptive thinking to research crypto markets
-    and emit TradingRecommendation objects.
+    Rule-based market scanner. No LLM API needed.
+    Scans top pairs, scores them on momentum/volume/RSI/EMA,
+    and emits the best TradingRecommendation each cycle.
     """
 
     def __init__(
         self,
-        api_key: str,
+        api_key: str = "",  # unused, kept for interface compatibility
         market_client: Any = None,
         ccxt_client: Any = None,
         coinapi_client: Any = None,
     ):
-        self._client = anthropic.Anthropic(api_key=api_key)
         self._market_client = market_client
         self._ccxt_client = ccxt_client
         self._coinapi_client = coinapi_client
-        self._tools = _build_tools(market_client, ccxt_client, coinapi_client)
-        self._conversation: list[dict] = []
         self._cycle = 0
 
-    async def _execute_tool(self, name: str, inputs: dict) -> str:
-        """Dispatch tool calls to the underlying market data clients."""
+    # Verified Kraken USD pairs (batch-compatible — no unknown asset errors)
+    _SCAN_PAIRS = [
+        "BTC/USD", "ETH/USD", "SOL/USD", "ADA/USD", "DOT/USD",
+        "AVAX/USD", "LINK/USD", "ATOM/USD", "UNI/USD", "ALGO/USD",
+        "NEAR/USD", "FIL/USD", "TRX/USD", "APT/USD",
+    ]
+
+    async def _get_tickers(self) -> dict:
         try:
-            if name == "get_top_pairs":
-                limit = inputs.get("limit", 20)
-                if self._ccxt_client and getattr(self._ccxt_client, "available", False):
-                    tickers = await self._ccxt_client.get_tickers([])
-                    sorted_pairs = sorted(
-                        tickers.items(),
-                        key=lambda x: float(x[1].get("quote_volume", 0) or 0),
-                        reverse=True,
-                    )[:limit]
-                    return json.dumps([{"pair": p, **v} for p, v in sorted_pairs])
-                elif self._market_client:
-                    tickers = await self._market_client.get_tickers([])
-                    return json.dumps(tickers)
-                return json.dumps({"error": "no market client available"})
-
-            elif name == "get_ohlcv":
-                pair = inputs["pair"]
-                timeframe = inputs.get("timeframe", "1h")
-                limit = inputs.get("limit", 48)
-                if self._ccxt_client and getattr(self._ccxt_client, "available", False):
-                    candles = await self._ccxt_client.get_ohlcv(pair, timeframe=timeframe, limit=limit)
-                    return json.dumps(candles)
-                elif self._market_client:
-                    tf_map = {"1m": 1, "5m": 5, "15m": 15, "1h": 60, "4h": 240, "1d": 1440}
-                    interval = tf_map.get(timeframe, 60)
-                    candles = await self._market_client.get_ohlcv(pair, interval=interval, limit=limit)
-                    return json.dumps(candles)
-                return json.dumps({"error": "no market client available"})
-
-            elif name == "get_order_book":
-                pair = inputs["pair"]
-                depth = inputs.get("depth", 10)
-                if self._ccxt_client and getattr(self._ccxt_client, "available", False):
-                    book = await self._ccxt_client.get_order_book(pair, limit=depth)
-                elif self._market_client:
-                    book = await self._market_client.get_order_book(pair, count=depth)
-                else:
-                    return json.dumps({"error": "no market client available"})
-                bids = book.get("bids", [])[:depth]
-                asks = book.get("asks", [])[:depth]
-                spread_pct = 0.0
-                if bids and asks:
-                    best_bid = float(bids[0][0]) if isinstance(bids[0], (list, tuple)) else float(bids[0].get("price", 0))
-                    best_ask = float(asks[0][0]) if isinstance(asks[0], (list, tuple)) else float(asks[0].get("price", 0))
-                    if best_bid > 0:
-                        spread_pct = round((best_ask - best_bid) / best_bid * 100, 4)
-                return json.dumps({"bids": bids[:5], "asks": asks[:5], "spread_pct": spread_pct})
-
-            elif name == "get_ticker":
-                pair = inputs["pair"]
-                if self._ccxt_client and getattr(self._ccxt_client, "available", False):
-                    ticker = await self._ccxt_client.get_ticker(pair)
-                elif self._coinapi_client and getattr(self._coinapi_client, "available", False):
-                    ticker = await self._coinapi_client.get_ticker(pair)
-                elif self._market_client:
-                    tickers = await self._market_client.get_tickers([pair])
-                    ticker = tickers.get(pair, {})
-                else:
-                    return json.dumps({"error": "no market client available"})
-                return json.dumps(ticker)
-
-            elif name == "get_funding_rates":
-                symbol = inputs["symbol"].upper()
-                # Try Kraken futures naming convention
-                try:
-                    if self._market_client:
-                        # Proxy via OHLCV of spot as fallback since funding not always available
-                        pass
-                    return json.dumps({"symbol": symbol, "funding_rate": None, "note": "funding rate endpoint not configured"})
-                except Exception as e:
-                    return json.dumps({"error": str(e)})
-
-            elif name == "get_news":
-                limit = inputs.get("limit", 10)
-                return json.dumps({"news": [], "note": "news endpoint not configured — focus on technical analysis"})
-
-            return json.dumps({"error": f"unknown tool: {name}"})
-
-        except Exception as e:
-            log.warning("Tool %s failed: %s", name, e)
-            return json.dumps({"error": str(e)})
-
-    def _parse_recommendation(self, text: str) -> TradingRecommendation | None:
-        """Extract the JSON recommendation from Claude's response."""
-        try:
-            start = text.rfind("```json")
-            end = text.rfind("```", start + 1)
-            if start != -1 and end != -1:
-                raw = text[start + 7:end].strip()
-            else:
-                # fallback: find last { ... }
-                start = text.rfind("{")
-                end = text.rfind("}") + 1
-                if start == -1:
-                    return None
-                raw = text[start:end]
-
-            data = json.loads(raw)
-            return TradingRecommendation(
-                pair=data.get("pair", "BTC/USD"),
-                action=data.get("action", "hold").lower(),
-                confidence=float(data.get("confidence", 0.0)),
-                entry_price=data.get("entry_price"),
-                stop_loss_pct=float(data.get("stop_loss_pct", -1.5)),
-                take_profit_pct=float(data.get("take_profit_pct", 2.0)),
-                position_size_pct=float(data.get("position_size_pct", 5.0)),
-                timeframe=data.get("timeframe", "swing"),
-                reasoning=data.get("reasoning", ""),
-                signals=data.get("signals", {}),
-                raw_response=text,
+            # Only use CCXT if it's available AND has markets loaded (non-empty exchange)
+            ccxt_ready = (
+                self._ccxt_client
+                and getattr(self._ccxt_client, "available", False)
+                and getattr(getattr(self._ccxt_client, "_exchange", None), "markets", None)
             )
+            if ccxt_ready:
+                return await self._ccxt_client.get_tickers([])
+            if self._market_client:
+                # Fetch in chunks of 8 to avoid Kraken batch errors on unknown pairs
+                results: dict = {}
+                chunk_size = 8
+                for i in range(0, len(self._SCAN_PAIRS), chunk_size):
+                    chunk = self._SCAN_PAIRS[i:i + chunk_size]
+                    try:
+                        batch = await self._market_client.get_tickers(chunk)
+                        results.update(batch)
+                    except Exception as e:
+                        log.debug("Ticker chunk failed (%s), trying individually: %s", chunk, e)
+                        for pair in chunk:
+                            try:
+                                single = await self._market_client.get_tickers([pair])
+                                results.update(single)
+                            except Exception:
+                                pass
+                return results
         except Exception as e:
-            log.warning("Failed to parse recommendation: %s", e)
-            return None
+            log.warning("get_tickers failed: %s", e)
+        return {}
+
+    async def _get_ohlcv(self, pair: str) -> list:
+        try:
+            if self._ccxt_client and getattr(self._ccxt_client, "available", False):
+                return await self._ccxt_client.get_ohlcv(pair, timeframe="1h", limit=50)
+            if self._market_client:
+                return await self._market_client.get_ohlcv(pair, interval=60, limit=50)
+        except Exception as e:
+            log.debug("get_ohlcv %s failed: %s", pair, e)
+        return []
 
     async def analyze(self) -> TradingRecommendation | None:
-        """
-        Run one analysis cycle. Uses an agentic tool loop: Claude calls tools
-        until it has enough data, then emits a structured recommendation.
-        """
         self._cycle += 1
-        log.info("Research Agent: starting analysis cycle %d", self._cycle)
+        log.info("Research Agent: scanning markets (cycle %d)", self._cycle)
 
-        user_message = (
-            f"Analysis cycle #{self._cycle}. Perform a thorough market scan now:\n"
-            "1. Get the top 15 pairs by volume\n"
-            "2. Select the 3 most promising candidates based on momentum\n"
-            "3. Analyze OHLCV (1h and 4h) for each candidate\n"
-            "4. Check order book depth and spread for your top pick\n"
-            "5. Get the current ticker for your top pick\n"
-            "6. Emit your structured JSON recommendation\n\n"
-            "Be decisive. If market conditions are unclear, recommend 'hold' with your reasoning."
-        )
-
-        messages: list[dict] = [{"role": "user", "content": user_message}]
-
-        final_text = ""
-        max_iterations = 12
-
-        for iteration in range(max_iterations):
-            response = await asyncio.get_event_loop().run_in_executor(
-                None,
-                lambda m=messages: self._client.messages.create(
-                    model="claude-opus-4-7",
-                    max_tokens=4096,
-                    thinking={"type": "adaptive"},
-                    system=[
-                        {
-                            "type": "text",
-                            "text": SYSTEM_PROMPT,
-                            "cache_control": {"type": "ephemeral"},
-                        }
-                    ],
-                    tools=self._tools,
-                    messages=m,
-                ),
-            )
-
-            tool_uses = [b for b in response.content if b.type == "tool_use"]
-            text_blocks = [b for b in response.content if b.type == "text"]
-            if text_blocks:
-                final_text = text_blocks[-1].text
-
-            if response.stop_reason == "end_turn" or not tool_uses:
-                break
-
-            # Append assistant turn and execute tools
-            messages.append({"role": "assistant", "content": response.content})
-
-            tool_results = []
-            for tool_use in tool_uses:
-                result = await self._execute_tool(tool_use.name, tool_use.input)
-                log.debug("Tool %s → %s", tool_use.name, result[:200])
-                tool_results.append({
-                    "type": "tool_result",
-                    "tool_use_id": tool_use.id,
-                    "content": result,
-                })
-
-            messages.append({"role": "user", "content": tool_results})
-
-        if not final_text:
-            log.warning("Research Agent: no text response after %d iterations", max_iterations)
+        tickers = await self._get_tickers()
+        if not tickers:
+            log.warning("Research Agent: no ticker data available")
             return None
 
-        rec = self._parse_recommendation(final_text)
-        if rec:
-            log.info(
-                "Research Agent: cycle %d → %s %s (confidence=%.2f)",
-                self._cycle, rec.action, rec.pair, rec.confidence,
+        # Filter to USD pairs with meaningful volume
+        usd_pairs = {
+            p: t for p, t in tickers.items()
+            if p.endswith("/USD") and _volume_usd(t) > 50_000
+        }
+
+        # Sort by 24h USD volume descending, take top 20
+        top_pairs = sorted(
+            usd_pairs.items(),
+            key=lambda x: _volume_usd(x[1]),
+            reverse=True,
+        )[:20]
+
+        if not top_pairs:
+            log.warning("Research Agent: no qualifying pairs found")
+            return None
+
+        # Score each pair (fetch OHLCV for top 8 by volume)
+        scored: list[tuple[float, str, str, dict, dict]] = []
+        tasks = [(pair, ticker) for pair, ticker in top_pairs[:8]]
+
+        for pair, ticker in tasks:
+            candles = await self._get_ohlcv(pair)
+            confidence, action, signals = _score_pair(ticker, candles)
+            last_price = float(ticker.get("last", ticker.get("close", 0)) or 0)
+            scored.append((confidence, action, pair, signals, {"last": last_price}))
+
+        # Pick highest-confidence actionable recommendation
+        scored.sort(key=lambda x: x[0], reverse=True)
+        best = scored[0] if scored else None
+
+        if not best or best[0] < 0.3:
+            return TradingRecommendation(
+                pair=top_pairs[0][0],
+                action="hold",
+                confidence=0.0,
+                entry_price=None,
+                stop_loss_pct=-1.5,
+                take_profit_pct=2.0,
+                position_size_pct=0.0,
+                timeframe="swing",
+                reasoning="No high-confidence opportunity found this cycle.",
+                signals={},
             )
+
+        confidence, action, pair, signals, meta = best
+        entry = meta["last"]
+
+        reasoning_parts = [
+            f"RSI={signals.get('rsi', '?')}",
+            f"EMA cross={signals.get('ema_cross_pct', '?')}%",
+            f"24h change={signals.get('change_24h_pct', '?')}%",
+            f"vol trend={signals.get('volume_trend_pct', '?')}%",
+            f"spread={signals.get('spread_pct', '?')}%",
+        ]
+
+        rec = TradingRecommendation(
+            pair=pair,
+            action=action if confidence >= 0.65 else "hold",
+            confidence=confidence,
+            entry_price=entry if entry > 0 else None,
+            stop_loss_pct=-1.5,
+            take_profit_pct=2.5,
+            position_size_pct=min(confidence * 15, 10.0),
+            timeframe="swing",
+            reasoning=f"{action.upper()} signal on {pair}: " + ", ".join(reasoning_parts),
+            signals=signals,
+        )
+
+        log.info(
+            "Research Agent: cycle %d → %s %s (confidence=%.2f)",
+            self._cycle, rec.action, rec.pair, rec.confidence,
+        )
         return rec

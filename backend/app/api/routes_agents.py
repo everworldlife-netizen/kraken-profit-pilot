@@ -1,5 +1,5 @@
 """
-API routes for the two-agent Claude research + trading system.
+API routes for the rule-based research + trading agent pipeline.
 """
 
 from __future__ import annotations
@@ -7,9 +7,7 @@ from __future__ import annotations
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel, Field
 
-from app import agents as _agents_pkg
 from app.agents import orchestrator
-from app.config import get_settings
 
 router = APIRouter(prefix="/api/agents", tags=["agents"])
 
@@ -23,25 +21,22 @@ class StartRequest(BaseModel):
 async def start_agents(req: StartRequest):
     """Start the Research + Trading agent pipeline."""
     from app import runtime  # import here to avoid circular imports
-
-    settings = get_settings()
-    api_key = getattr(settings, "anthropic_api_key", "") or ""
-
-    if not api_key:
-        import os
-        api_key = os.environ.get("ANTHROPIC_API_KEY", "")
-
-    if not api_key:
-        raise HTTPException(400, "ANTHROPIC_API_KEY not set — add it to your .env file")
+    from app.config import get_settings
+    from app.exchange.kraken_rest import KrakenRestClient
 
     broker = runtime.paper_broker if req.paper_mode else runtime.live_broker
     if broker is None:
         raise HTTPException(503, "Broker not initialized — wait for the engine to start")
 
+    # Prefer the shared runtime client; fall back to a dedicated instance
+    market_client = getattr(runtime, "kraken_client", None)
+    if market_client is None:
+        market_client = KrakenRestClient(get_settings())
+
     result = orchestrator.start(
-        api_key=api_key,
+        api_key="",
         broker=broker,
-        market_client=getattr(runtime, "kraken_client", None),
+        market_client=market_client,
         ccxt_client=getattr(runtime, "ccxt_client", None),
         coinapi_client=getattr(runtime, "coinapi_client", None),
         paper_mode=req.paper_mode,

@@ -126,9 +126,6 @@ def start(
     if _status.state in (OrchestratorState.RUNNING, OrchestratorState.STARTING):
         return {"ok": False, "error": "Orchestrator already running"}
 
-    if not api_key:
-        return {"ok": False, "error": "ANTHROPIC_API_KEY is required"}
-
     _research_agent = ResearchAgent(
         api_key=api_key,
         market_client=market_client,

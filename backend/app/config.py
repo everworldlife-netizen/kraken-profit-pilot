@@ -110,11 +110,6 @@ class Settings(BaseSettings):
     # ------------------------------------------------------------------
     coinstats_api_key: str = ""
 
-    # ------------------------------------------------------------------
-    # Anthropic – two-agent research + trading system
-    # ------------------------------------------------------------------
-    anthropic_api_key: str = ""
-
     @property
     def pair_list(self) -> list[str]:
         return [p.strip() for p in self.pairs.split(",") if p.strip()]
