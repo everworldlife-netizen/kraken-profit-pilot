@@ -188,7 +188,6 @@ class ResearchAgent:
 
     def __init__(
         self,
-        api_key: str = "",  # unused, kept for interface compatibility
         market_client: Any = None,
         ccxt_client: Any = None,
         coinapi_client: Any = None,

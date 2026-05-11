@@ -26,7 +26,6 @@ class TradingAgent:
 
     def __init__(
         self,
-        api_key: str = "",  # unused, kept for interface compatibility
         broker: Any = None,
         market_client: Any = None,
         paper_mode: bool = True,

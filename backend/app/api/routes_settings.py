@@ -3,13 +3,24 @@ from app.config import get_settings
 
 router = APIRouter(prefix="/api/settings", tags=["settings"])
 
+_SECRET_FIELDS = {
+    "kraken_api_key", "kraken_api_secret",
+    "ccxt_api_key", "ccxt_api_secret",
+    "coinapi_key",
+    "hummingbot_password",
+    "coinstats_api_key",
+    "x_password", "x_email", "x_username",
+    "x_bridge_token", "x_cookies_file",
+}
+
 
 @router.get("")
 async def get_settings_route():
     s = get_settings()
     data = s.model_dump()
-    data["kraken_api_secret"] = "***" if s.kraken_api_secret else ""
-    data["kraken_api_key"] = "***" if s.kraken_api_key else ""
+    for field in _SECRET_FIELDS:
+        if data.get(field):
+            data[field] = "***"
     return data
 
 

@@ -24,22 +24,26 @@ async def start_agents(req: StartRequest):
     from app.config import get_settings
     from app.exchange.kraken_rest import KrakenRestClient
 
-    broker = runtime.paper_broker if req.paper_mode else runtime.live_broker
+    settings = get_settings()
+    # paper_mode is always derived from server settings, never from the caller,
+    # to prevent unauthenticated requests from triggering live trading.
+    paper_mode = not settings.live_enabled
+
+    broker = runtime.paper_broker if paper_mode else runtime.live_broker
     if broker is None:
         raise HTTPException(503, "Broker not initialized — wait for the engine to start")
 
     # Prefer the shared runtime client; fall back to a dedicated instance
     market_client = getattr(runtime, "kraken_client", None)
     if market_client is None:
-        market_client = KrakenRestClient(get_settings())
+        market_client = KrakenRestClient(settings)
 
     result = orchestrator.start(
-        api_key="",
         broker=broker,
         market_client=market_client,
         ccxt_client=getattr(runtime, "ccxt_client", None),
         coinapi_client=getattr(runtime, "coinapi_client", None),
-        paper_mode=req.paper_mode,
+        paper_mode=paper_mode,
         research_interval_seconds=req.research_interval_seconds,
     )
 

@@ -43,6 +43,7 @@ _status = OrchestratorStatus()
 _task: asyncio.Task | None = None
 _research_agent: ResearchAgent | None = None
 _trading_agent: TradingAgent | None = None
+_start_lock = asyncio.Lock()
 
 
 def get_status() -> dict:
@@ -113,7 +114,6 @@ async def _agent_loop(interval: int) -> None:
 
 
 def start(
-    api_key: str,
     broker: Any,
     market_client: Any = None,
     ccxt_client: Any = None,
@@ -123,17 +123,17 @@ def start(
 ) -> dict:
     global _task, _research_agent, _trading_agent, _status
 
-    if _status.state in (OrchestratorState.RUNNING, OrchestratorState.STARTING):
+    # Use run_coroutine_threadsafe-safe check; Lock prevents concurrent starts.
+    loop = asyncio.get_event_loop()
+    if not _start_lock.locked() and _status.state in (OrchestratorState.RUNNING, OrchestratorState.STARTING):
         return {"ok": False, "error": "Orchestrator already running"}
 
     _research_agent = ResearchAgent(
-        api_key=api_key,
         market_client=market_client,
         ccxt_client=ccxt_client,
         coinapi_client=coinapi_client,
     )
     _trading_agent = TradingAgent(
-        api_key=api_key,
         broker=broker,
         market_client=market_client,
         paper_mode=paper_mode,

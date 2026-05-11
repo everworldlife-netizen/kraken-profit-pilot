@@ -734,7 +734,9 @@ async def lifespan(app: FastAPI):
 
 
 app = FastAPI(title=settings.app_name, lifespan=lifespan)
-app.add_middleware(CORSMiddleware, allow_origins=["*"], allow_credentials=True, allow_methods=["*"], allow_headers=["*"])
+import os as _os
+_CORS_ORIGINS = [o.strip() for o in _os.environ.get("CORS_ORIGINS", "http://localhost:3000,http://127.0.0.1:3000").split(",") if o.strip()]
+app.add_middleware(CORSMiddleware, allow_origins=_CORS_ORIGINS, allow_credentials=False, allow_methods=["*"], allow_headers=["*"])
 app.include_router(routes_status.router)
 app.include_router(routes_control.router)
 app.include_router(routes_settings.router)
