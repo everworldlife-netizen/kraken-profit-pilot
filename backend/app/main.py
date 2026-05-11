@@ -32,6 +32,7 @@ from app.learning.learning_engine import LearningEngine
 from app.models.db_models import Tick, Signal, Opportunity, BotEvent, Trade
 from app.api import routes_status, routes_control, routes_settings, routes_journal, routes_signals, routes_learning, routes_x_bridge
 from app.api import routes_hummingbot, routes_backtest
+from app.api import routes_agents
 from app.exchange.ccxt_client import CCXTClient
 from app.exchange.coinapi_client import CoinAPIClient
 from app.hummingbot.hummingbot_client import HummingbotClient
@@ -97,6 +98,11 @@ arbitrage_executor = TriangularArbitrageExecutor(live_broker, live_enabled=setti
 last_arbitrage_execution_ts = 0.0
 learning = LearningEngine()
 runtime.learning_engine = learning
+runtime.paper_broker = paper_broker
+runtime.live_broker = live_broker
+runtime.kraken_client = kraken_client
+runtime.ccxt_client = ccxt_client
+runtime.coinapi_client = coinapi_client
 strategy = GridStrategy()
 live_positions = LivePositions(settings.pair_list)
 
@@ -738,6 +744,7 @@ app.include_router(routes_learning.router)
 app.include_router(routes_x_bridge.router)
 app.include_router(routes_hummingbot.router)
 app.include_router(routes_backtest.router)
+app.include_router(routes_agents.router)
 
 
 @app.websocket("/ws")

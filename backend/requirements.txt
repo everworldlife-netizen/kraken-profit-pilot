@@ -15,6 +15,9 @@ twikit==2.3.3
 # CCXT – 100+ exchange unified market data library
 ccxt>=4.3.0
 
+# Anthropic SDK – two-agent research + trading system
+anthropic>=0.40.0
+
 # freqtrade – ML backtesting engine (optional: install separately for full ML support)
 # pip install freqtrade  OR  pip install -e git+https://github.com/freqtrade/freqtrade.git
 # Uncomment below to install via pip (pulls heavy dependencies):
