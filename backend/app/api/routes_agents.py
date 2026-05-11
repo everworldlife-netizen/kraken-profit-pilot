@@ -14,7 +14,6 @@ router = APIRouter(prefix="/api/agents", tags=["agents"])
 
 class StartRequest(BaseModel):
     research_interval_seconds: int = Field(default=300, ge=30, le=3600)
-    paper_mode: bool = Field(default=True)
 
 
 @router.post("/start")

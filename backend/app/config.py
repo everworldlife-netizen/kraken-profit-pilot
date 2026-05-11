@@ -110,6 +110,14 @@ class Settings(BaseSettings):
     # ------------------------------------------------------------------
     coinstats_api_key: str = ""
 
+    # ------------------------------------------------------------------
+    # API authentication
+    # ------------------------------------------------------------------
+    # Set a non-empty value to require "Authorization: Bearer <token>" on all
+    # mutating endpoints and the WebSocket. When empty, auth is skipped
+    # (suitable for localhost-only deployments behind a firewall).
+    api_secret_key: str = ""
+
     @property
     def pair_list(self) -> list[str]:
         return [p.strip() for p in self.pairs.split(",") if p.strip()]

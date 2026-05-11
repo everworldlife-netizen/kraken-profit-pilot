@@ -2,11 +2,18 @@
 import { getSnapshot } from "./api";
 import { useAppStore } from "./store";
 
+const WS_BASE = process.env.NEXT_PUBLIC_WS_BASE ?? "ws://localhost:8000";
+const API_TOKEN = process.env.NEXT_PUBLIC_API_SECRET_KEY ?? "";
+
+function wsUrl() {
+  const base = WS_BASE + "/ws";
+  return API_TOKEN ? `${base}?token=${encodeURIComponent(API_TOKEN)}` : base;
+}
+
 export function connectSnapshotStream() {
   const setSnapshot = useAppStore.getState().setSnapshot;
   const setConnected = useAppStore.getState().setConnected;
-  const url = (process.env.NEXT_PUBLIC_WS_BASE ?? "ws://localhost:8000") + "/ws";
-  let socket: WebSocket | null = new WebSocket(url);
+  let socket: WebSocket | null = new WebSocket(wsUrl());
   socket.onopen = () => setConnected(true);
   socket.onmessage = (event) => setSnapshot(JSON.parse(event.data));
   socket.onclose = () => {

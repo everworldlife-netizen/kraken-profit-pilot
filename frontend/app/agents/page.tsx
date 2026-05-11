@@ -169,7 +169,7 @@ export default function AgentsPage() {
 
   const handleStart = async () => {
     setActing(true);
-    await startAgents(intervalSec, true);
+    await startAgents(intervalSec);
     await refresh();
     setActing(false);
   };

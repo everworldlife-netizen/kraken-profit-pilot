@@ -2,7 +2,7 @@ import asyncio
 import json
 import time
 from contextlib import asynccontextmanager
-from fastapi import FastAPI, WebSocket, WebSocketDisconnect
+from fastapi import Depends, FastAPI, WebSocket, WebSocketDisconnect
 from fastapi.middleware.cors import CORSMiddleware
 from app.config import get_settings
 from app.core.event_bus import event_bus
@@ -33,6 +33,7 @@ from app.models.db_models import Tick, Signal, Opportunity, BotEvent, Trade
 from app.api import routes_status, routes_control, routes_settings, routes_journal, routes_signals, routes_learning, routes_x_bridge
 from app.api import routes_hummingbot, routes_backtest
 from app.api import routes_agents
+from app.core.auth import require_write_token, ws_require_token
 from app.exchange.ccxt_client import CCXTClient
 from app.exchange.coinapi_client import CoinAPIClient
 from app.hummingbot.hummingbot_client import HummingbotClient
@@ -60,6 +61,12 @@ def build_x_provider():
     if cfg.x_provider == "future_fun":
         return FutureFunProvider(cfg)
     if cfg.x_provider == "x_browser":
+        if not cfg.x_bridge_token:
+            import logging as _logging
+            _logging.getLogger(__name__).warning(
+                "X_BRIDGE_TOKEN is not set — /api/internal/x_push will reject all pushes. "
+                "Set X_BRIDGE_TOKEN in .env to enable the browser bridge."
+            )
         return XBrowserBridgeProvider()
     if (
         cfg.x_provider == "twikit"
@@ -738,20 +745,23 @@ import os as _os
 _CORS_ORIGINS = [o.strip() for o in _os.environ.get("CORS_ORIGINS", "http://localhost:3000,http://127.0.0.1:3000").split(",") if o.strip()]
 app.add_middleware(CORSMiddleware, allow_origins=_CORS_ORIGINS, allow_credentials=False, allow_methods=["*"], allow_headers=["*"])
 app.include_router(routes_status.router)
-app.include_router(routes_control.router)
+# Mutating routers get the write-token dependency applied to every route
+app.include_router(routes_control.router, dependencies=[Depends(require_write_token)])
 app.include_router(routes_settings.router)
 app.include_router(routes_journal.router)
 app.include_router(routes_signals.router)
 app.include_router(routes_learning.router)
 app.include_router(routes_x_bridge.router)
-app.include_router(routes_hummingbot.router)
-app.include_router(routes_backtest.router)
-app.include_router(routes_agents.router)
+app.include_router(routes_hummingbot.router, dependencies=[Depends(require_write_token)])
+app.include_router(routes_backtest.router, dependencies=[Depends(require_write_token)])
+app.include_router(routes_agents.router, dependencies=[Depends(require_write_token)])
 
 
 @app.websocket("/ws")
 async def ws(websocket: WebSocket):
     await websocket.accept()
+    if not await ws_require_token(websocket):
+        return
     queue = await event_bus.connect()
     try:
         if state["snapshot"]:
